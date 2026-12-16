@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<h2>Expense Deletion Requests</h2>
+
+{% if requests %}
+
+<table border="1" cellpadding="10">
+    <thead>
+        <tr>
+            <th>Request ID</th>
+            <th>User ID</th>
+            <th>Expense ID</th>
+            <th>Reason</th>
+            <th>Status</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        {% for req in requests %}
+        <tr>
+            <td>{{ req.id }}</td>
+            <td>{{ req.user_id }}</td>
+            <td>{{ req.expense_id }}</td>
+            <td>{{ req.reason }}</td>
+            <td>{{ req.status }}</td>
+            <td>
+                {% if req.status == 'Pending' %}
+
+                <form method="POST"
+                    action="{{ url_for('handle_deletion', id=req.id) }}">
+
+                    <input type="text"
+                        name="admin_remark"
+                        placeholder="Admin remark">
+
+                    <button type="submit"
+                            name="action"
+                            value="Approve">
+                        Approve
+                    </button>
+
+                    <button type="submit"
+                            name="action"
+                            value="Reject">
+                        Reject
+                    </button>
+
+                </form>
+
+                {% else %}
+                    {{ req.admin_remark or 'No remark' }}
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+{% else %}
+
+<p>No deletion requests found.</p>
+
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<h2>My Messages</h2>
+
+{% if messages %}
+
+<table border="1" cellpadding="10">
+    <thead>
+        <tr>
+            <th>Expense</th>
+            <th>Amount</th>
+            <th>Reason</th>
+            <th>Request Date</th>
+            <th>Status</th>
+            <th>Admin Remark</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        {% for message in messages %}
+        <tr>
+            <td>
+                {{ message.expense_title }}
+            </td>
+            <td>
+                ₹{{ message.expense_amount }}
+            </td>
+            <td>{{ message.reason }}</td>
+            <td>{{ message.created_at }}</td>
+            <td>{{ message.status }}</td>
+            <td>{{ message.admin_remark or 'No response yet' }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+{% else %}
+
+<p>You have no messages yet.</p>
+
+{% endif %}
+
+{% endblock %}

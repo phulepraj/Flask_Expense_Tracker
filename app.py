@@ -112,11 +112,15 @@ def logout():
 @login_required
 def home():
     if current_user.role == 'admin':
-        expenses = models.Expense.query.all()
+        expenses = models.Expense.query.filter_by(
+            is_deleted=False
+        ).all()
     else:
         expenses = models.Expense.query.filter_by(
-            user_id=current_user.id
+            user_id=current_user.id,
+            is_deleted=False
         ).all()
+
     total_expense = sum(expense.amount for expense in expenses)
     total_transactions = len(expenses)
     category_totals = {}
@@ -126,11 +130,20 @@ def home():
             category_totals[expense.category] += expense.amount
         else:
             category_totals[expense.category] = expense.amount
+
     highest_expense = max(
-    (expense.amount for expense in expenses),
-    default=0
+        (expense.amount for expense in expenses),
+        default=0
     )
-    return render_template('index.html', expenses=expenses, total_expense=total_expense, total_transactions=total_transactions, highest_expense=highest_expense, category_totals=category_totals)
+
+    return render_template(
+        'index.html',
+        expenses=expenses,
+        total_expense=total_expense,
+        total_transactions=total_transactions,
+        highest_expense=highest_expense,
+        category_totals=category_totals
+    )
 
 @app.route('/admin')
 @login_required
@@ -262,23 +275,122 @@ def edit_expense(id):
         flash('Expense updated successfully!')
         return redirect(url_for('home')) 
     
-@app.route('/delete-expense/<int:id>', methods=['POST'])
+@app.route('/request-deletion/<int:id>', methods=['GET', 'POST'])
 @login_required
-def delete_expense(id):
+def request_deletion(id):
 
-    if current_user.role == 'admin':
-        expense = models.Expense.query.get_or_404(id)
+    expense = models.Expense.query.filter_by(
+        id=id,
+        user_id=current_user.id
+    ).first_or_404()
+
+    if request.method == 'POST':
+
+        reason = request.form.get('reason', '').strip()
+
+        if not reason:
+            flash('Please provide a reason for deletion.')
+            return redirect(url_for('request_deletion', id=id))
+
+        existing_request = models.ExpenseDeletionRequest.query.filter_by(
+            expense_id=id,
+            user_id=current_user.id,
+            status='Pending'
+        ).first()
+
+        if existing_request:
+            flash('A deletion request is already pending for this expense.')
+            return redirect(url_for('home'))
+
+        deletion_request = models.ExpenseDeletionRequest(
+            expense_id=id,
+            user_id=current_user.id,
+            expense_title=expense.title,
+            expense_amount=expense.amount,
+            reason=reason,
+            status='Pending'
+        )
+
+        db.session.add(deletion_request)
+        db.session.commit()
+
+        flash('Your deletion request has been sent to Admin.')
+        return redirect(url_for('home'))
+
+    return render_template('request_deletion.html', expense=expense)
+
+@app.route('/my-messages')
+@login_required
+def my_messages():
+
+    messages = models.ExpenseDeletionRequest.query.filter_by(
+        user_id=current_user.id
+    ).order_by(
+        models.ExpenseDeletionRequest.created_at.desc()
+    ).all()
+
+    return render_template(
+        'my_messages.html',
+        messages=messages
+    )
+    
+@app.route('/admin/deletion-requests')
+@login_required
+def admin_deletion_requests():
+
+    if current_user.role != 'admin':
+        flash('Access denied! Admin only.')
+        return redirect(url_for('home'))
+
+    requests = models.ExpenseDeletionRequest.query.order_by(
+        models.ExpenseDeletionRequest.created_at.desc()
+    ).all()
+
+    return render_template(
+        'admin_deletion_requests.html',
+        requests=requests
+    )
+    
+@app.route('/admin/handle-deletion/<int:id>', methods=['POST'])
+@login_required
+def handle_deletion(id):
+
+    if current_user.role != 'admin':
+        flash('Access denied! Admin only.')
+        return redirect(url_for('home'))
+
+    deletion_request = models.ExpenseDeletionRequest.query.get_or_404(id)
+
+    if deletion_request.status != 'Pending':
+        flash('This request has already been processed.')
+        return redirect(url_for('admin_deletion_requests'))
+
+    action = request.form.get('action')
+    admin_remark = request.form.get('admin_remark', '').strip()
+
+    if action == 'Approve':
+
+        expense = models.Expense.query.get(deletion_request.expense_id)
+
+        if expense:
+            expense.is_deleted = True
+
+        deletion_request.status = 'Approved'
+        deletion_request.admin_remark = admin_remark or 'Deletion approved.'
+
+    elif action == 'Reject':
+
+        deletion_request.status = 'Rejected'
+        deletion_request.admin_remark = admin_remark or 'Deletion rejected.'
+
     else:
-        expense = models.Expense.query.filter_by(
-            id=id,
-            user_id=current_user.id
-        ).first_or_404()
+        flash('Invalid action.')
+        return redirect(url_for('admin_deletion_requests'))
 
-    db.session.delete(expense)
     db.session.commit()
 
-    flash('Expense deleted successfully!')
-    return redirect(url_for('home'))  
+    flash('Deletion request processed successfully!')
+    return redirect(url_for('admin_deletion_requests'))
 
 if __name__ == '__main__':
     app.run(debug=True)

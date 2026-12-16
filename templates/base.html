@@ -22,6 +22,8 @@
 
                 <span>Welcome, {{ current_user.name }}!</span>
 
+                <a href="{{ url_for('my_messages') }}">My Messages</a>
+
                 <a href="{{ url_for('logout') }}">Logout</a>
 
             {% else %}
@@ -29,6 +31,12 @@
                 <a href="{{ url_for('login') }}">Login</a>
                 <a href="{{ url_for('register') }}">Register</a>
 
+            {% endif %}
+
+            {% if current_user.is_authenticated and current_user.role == 'admin' %}
+                <a href="{{ url_for('admin_deletion_requests') }}">
+                    Deletion Requests
+                </a>
             {% endif %}
         </nav>
     </header>
